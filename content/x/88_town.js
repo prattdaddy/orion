@@ -246,11 +246,11 @@
     ],
     nw_m_5: [
       ...msg("Man", "Yeah, hi, is this the guy? From the video? You're asking the wrong questions. I can tell you the right ones. Call me back, it's long. ...You don't have my number. Okay. I'll call back."),
-      IF("!cc_count_done", [...msg("Recording", "This is Arden County Forward. Issue 4 passed. Now a handful of people want to count it all over again. Tell them— ")]),
+      IF("!cc_count_done", [...msg("Recording", "This is Arden County Works. Issue 4 passed. Now a handful of people want to count it all over again. Tell them— ")]),
       IF("quest:qco_dale", [...msg("Dale", "Is this Night Line? ...No. That's a beep. Sorry. It's Dale. I've got you on the fridge right under Marty. Wrong line. Night.")]),
     ],
     nw_m_6: [
-      ...msg("Recording", "Arden County Forward thanks you for supporting Issue 4. Construction on the Harlan line has begun. For questions about truck traffic, press— "),
+      ...msg("Recording", "Arden County Works thanks you for supporting Issue 4. Construction on the Harlan line has begun. For questions about truck traffic, press— "),
       ...P(["holiday:thanksgiving", msg("Dana", "Orion, it's Dana. Thursday, two o'clock. Leah's bringing the sweet potatoes, so I'm making backup sweet potatoes. Bring the folding chairs from your garage. Not the green one.")],
         [null, msg("Dana", "Orion. Dana. Dinner Sunday, two o'clock, you're coming. Leah said you might be busy. I said I'd call. I'm calling. Bring the chairs from your garage. Not the green one.")]),
       IF("holiday:thanksgiving&weather:snow,sleet,blizzard", [...msg("Mrs. Hale", "Orion, it's Dolores Hale. It's snowing. Gene would have been unbearable. ...I just wanted to tell somebody. All right. Goodbye.")]),
@@ -405,7 +405,7 @@
   }
   on("draw:sprites", (X, spr, ox, oy) => {
     if (X.mapId !== "arden" || !X.g) return; const T = X.TS || 16, g = X.g;
-    if (signEv && X.cond && X.cond(SIGNS)) spr.push({ y: signEv.y * T - 0.4, draw: () => { const sx = signEv.x * T - ox, sy = signEv.y * T - oy; sign(g, sx - 3, sy + 1, "YES", "#2a5aa8"); sign(g, sx + 11, sy + 2, "NO", "#b02a2a"); } });
+    if (signEv && X.cond && X.cond(SIGNS)) spr.push({ y: signEv.y * T - 0.4, draw: () => { const sx = signEv.x * T - ox, sy = signEv.y * T - oy; sign(g, sx - 3, sy + 1, "YES", "#2a8a4a"); sign(g, sx + 11, sy + 2, "NO", "#c8701a"); /* not party colours */ } });
     const GF = window.GFX;
     if (steadyL(X) && GF && GF.propCanvas) spr.push({ y: 17 * T - 0.5, draw: () => g.drawImage(GF.propCanvas("neon_L", 0), 12 * T - ox, 17 * T - oy) });
   });

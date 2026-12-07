@@ -278,12 +278,14 @@
   // ---- dialogue
   let skimOn = false;
   let lastSaid = null; // the line a choice with no prompt of its own answers (choose() keeps it on screen)
+  const SAID = []; // the last 60 lines said or narrated this session (menu > History)
   function say(speaker, str) {
     if (AUTO) return Promise.resolve();
     let mood = null; if (speaker && speaker.includes("|")) [speaker, mood] = speaker.split("|");
+    SAID.push({ who: speaker || null, text: String(str) }); if (SAID.length > 60) SAID.shift();
     const look = portraitFor(speaker);
     return new Promise((res) => {
-      const pages = wrap(str, MODERN() ? Math.floor((W - (look ? 70 : 30)) / 8) : look ? CH() - 5 : CH()); // Modern fills the box
+      const pages = wrap(str, MODERN() ? Math.floor((W - (look ? 100 : 30)) / 8) : look ? CH() - 5 : CH()); // Modern fills the box
       let p = 0, shown = 0, rest = 0;
       push({
         update() {
@@ -307,14 +309,18 @@
   function drawDialog(speaker, lines, shown = 1e9, look, mood) {
     const y0 = H - 62; box(4, y0, W - 8, 58);
     let tx = 12;
-    if (look && GF.portrait && MODERN()) { // Modern: a rounded, softly lit well
-      onUI(() => { const c = gUI; c.save(); const gr = c.createLinearGradient(0, y0 + 8, 0, y0 + 50); gr.addColorStop(0, "rgba(90,110,190,0.35)"); gr.addColorStop(1, "rgba(20,26,60,0.55)"); rrect(c, 9, y0 + 8, 38, 42, 4); c.fillStyle = gr; c.fill(); c.lineWidth = 0.6; c.strokeStyle = "rgba(190,200,255,0.25)"; c.stroke(); c.restore(); g.drawImage(GF.portrait(G.looks[look], mood), 12, y0 + 16); });
-      tx = 52; } else
+    let tagX = 8;
+    if (look && GF.portrait && MODERN()) { // Modern: the bust at double size, standing in the box and rising out of its top
+      onUI(() => { const c = gUI, px = 10, py = y0 - 12; c.save();
+        const gl = c.createRadialGradient(px + 32, py + 30, 2, px + 32, py + 30, 40); gl.addColorStop(0, "rgba(120,140,230,0.30)"); gl.addColorStop(1, "rgba(120,140,230,0)");
+        c.fillStyle = gl; c.fillRect(px - 10, py - 10, 84, 76);
+        c.beginPath(); c.rect(0, 0, W, y0 + 56); c.clip(); c.imageSmoothingEnabled = false; c.drawImage(GF.portrait(G.looks[look], mood), px, py, 64, 64); c.restore(); });
+      tx = 82; tagX = 80; } else
     if (look && GF.portrait) { // portrait well: inset bevel over a soft banded backdrop
       P(9, y0 + 9, 38, 40, "#06061a"); P(10, y0 + 10, 36, 38, "#1a2266"); P(10, y0 + 22, 36, 12, "#222c78"); P(10, y0 + 34, 36, 14, "#2c388a"); P(10, y0 + 46, 36, 2, "#141a58");
       g.drawImage(GF.portrait(G.looks[look], mood), 12, y0 + 16);
       P(9, y0 + 48, 38, 1, "#a2acd8"); P(46, y0 + 9, 1, 40, "#a2acd8"); tx = 52; }
-    if (speaker) { const w = Math.ceil(tw(speaker)) + 12; box(8, y0 - 13, w, 15); text(speaker, 14, y0 - 9, "#ffd76a"); }
+    if (speaker) { const w = Math.ceil(tw(speaker)) + 12; box(tagX, y0 - 13, w, 15); text(speaker, tagX + 6, y0 - 9, "#ffd76a"); }
     let left = shown;
     lines.forEach((ln, i) => { const part = ln.slice(0, Math.max(0, Math.floor(left))); left -= ln.length; text(part, tx, y0 + 8 + i * 12); });
   }
@@ -429,7 +435,9 @@
     n.moving = true; n.tx = nx; n.ty = ny; return true;
   }
   function npcAt(x, y) { return npcs.find((n) => n.x === x && n.y === y && npcVisible(n)); }
+  let camSnap = true; // the next camera update jumps straight to the player (a new map, a warp, a load)
   function loadMap(id, x, y) {
+    camSnap = true;
     const m = G.maps[id]; if (!m) { console.error("no map", id); return; }
     M = m; MID = id; S.map = id;
     if (typeof x === "string") { const mk = (m.markers || {})[x]; if (mk) [x, y] = mk; else x = null; }
@@ -654,8 +662,11 @@
   function updateCamera() {
     const mw = M.tiles[0].length * TS, mh = M.tiles.length * TS;
     if (camOverride) { cam.x += (clampCamX(camOverride.x) - cam.x) * 0.12; cam.y += (clampCamY(camOverride.y) - cam.y) * 0.12; if (Math.abs(cam.x - clampCamX(camOverride.x)) < 0.6) cam.x = clampCamX(camOverride.x); if (Math.abs(cam.y - clampCamY(camOverride.y)) < 0.6) cam.y = clampCamY(camOverride.y); return; }
-    cam.x = mw <= W ? -(W - mw) / 2 : Math.max(0, Math.min(mw - W, player.px + 8 - W / 2));
-    cam.y = mh <= H ? -(H - mh) / 2 : Math.max(0, Math.min(mh - H, player.py + 8 - H / 2));
+    const tx = mw <= W ? -(W - mw) / 2 : Math.max(0, Math.min(mw - W, player.px + 8 - W / 2));
+    const ty = mh <= H ? -(H - mh) / 2 : Math.max(0, Math.min(mh - H, player.py + 8 - H / 2));
+    // Modern: the camera eases after the player (post.js draws the fraction of a pixel, so it glides); Classic stays locked
+    if (!MODERN() || camSnap || Math.abs(tx - cam.x) > 48 || Math.abs(ty - cam.y) > 48) { cam.x = tx; cam.y = ty; camSnap = false; }
+    else { cam.x += (tx - cam.x) * 0.2; cam.y += (ty - cam.y) * 0.2; if (Math.abs(tx - cam.x) < 0.05) cam.x = tx; if (Math.abs(ty - cam.y) < 0.05) cam.y = ty; }
   }
   const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
@@ -761,9 +772,14 @@
     else if (enc && enc.troops && enc.troops.length && !busy && !S.driving) {
       stepsSinceFight++;
       const tiles = enc.tiles || ".,F:s*i=\"";
-      if (tiles.includes(tileAt(S.x, S.y)) && stepsSinceFight > 5 && Math.random() < (enc.rate || 0.06) && !NOFIGHT) {
+      // Orion alone (Act II on, before the party grows back): about half the random fights, and only the smallest groups
+      // the map has, so a solo stretch isn't a war of attrition
+      const solo = S.party.length === 1 && S.act >= 2;
+      if (tiles.includes(tileAt(S.x, S.y)) && stepsSinceFight > (solo ? 10 : 5) && Math.random() < (enc.rate || 0.06) * (solo ? 0.55 : 1) && !NOFIGHT) {
         stepsSinceFight = 0; const g = GEN; busy++;
-        try { await battle(pick(enc.troops), {}); } finally { unbusy(g); }
+        let pool = enc.troops;
+        if (solo) { const size = (t) => (G.troops[t] ? troopList(G.troops[t]).length : 9), least = Math.min(...pool.map(size)); pool = pool.filter((t) => size(t) === least); }
+        try { await battle(pick(pool), {}); } finally { unbusy(g); }
       }
     }
   }
@@ -860,7 +876,7 @@
   }
   function drawField() {
     const cols = Math.ceil(W / TS) + 1, rows = Math.ceil(H / TS) + 1;
-    const ox = Math.floor(ip(cam.ox, cam.x)), oy = Math.floor(ip(cam.oy, cam.y));
+    const camX = ip(cam.ox, cam.x), camY = ip(cam.oy, cam.y), ox = Math.floor(camX), oy = Math.floor(camY);
     const wp = worldBegin();
     P(0, 0, W, H, "#000");
     const x0 = Math.floor(ox / TS), y0 = Math.floor(oy / TS);
@@ -895,7 +911,7 @@
     if (S.tint && TINTS[S.tint]) { g.fillStyle = TINTS[S.tint]; g.fillRect(0, 0, W, H); }
     if (wp) {
       const out = !!M.outdoor && !M.dark, tod = M.dark ? "night" : out && !S.tint ? timeOfDay() : "day", sun = out && LIFE() && LIFE().sun ? LIFE().sun(MID) : null;
-      worldEnd(wp, { tod, outdoor: out, dark: !!M.dark, t: frame, wx: out && window.WX && WX.current ? WX.current() : null, tilt: out ? 0.75 : 0.4,
+      worldEnd(wp, { tod, outdoor: out, dark: !!M.dark, t: frame, sub: [camX - ox, camY - oy], wx: out && window.WX && WX.current ? WX.current() : null, tilt: out ? 0.75 : 0.4,
         sun, mask: sun && sun.alt > -2 && !S.tint ? shadowMask(ox, oy, x0, y0, cols, rows) : null });
     }
     fire("draw:over", ox, oy);
@@ -951,7 +967,7 @@
         case "battle": { const r = await battle(a, b || {}); if (r === "gameover") throw GAMEOVER; break; }
         case "warp": await warpTo(a, b, d); break;
         case "act": { const prevAct = S.act; S.act = a; S.actTitle = b || ""; if (LIFE() && a !== prevAct) { LIFE().enterAct(S, a); fire("actChange", a, prevAct); } } if (!AUTO) { fadeA = 0; fadeTo = 0; } await actCard(a, b || ""); if (!AUTO) { fadeA = 1; fadeTo = 1; const nx = cmds[ci + 1]; if (!(nx && (nx[0] === "card" || nx[0] === "act"))) await fade(0); } if (M && M.music) AU.play(M.music); pendingAuto = true; break;
-        case "objective": S.objective = fmt(a); showBanner(S.objective); break;
+        case "objective": { const nw = fmt(a); if (S.objective && S.objective !== nw) { const st = S.story || (S.story = []); st.push({ t: S.objective, act: S.act, day: S.day }); if (st.length > 40) st.shift(); } S.objective = nw; showBanner(S.objective); break; } // S.story: the trail of past objectives (Journal > Story so far)
         case "note": showBanner(fmt(a), 150, "SIDE QUEST"); break;
         case "heal": for (const m of S.party) { m.hp = maxHp(m); m.mp = maxMp(m); } AU.sfx("heal"); break;
         case "inn": await inn(a); break;
@@ -1008,9 +1024,13 @@
   async function closedDoor(c) {
     const g0 = GEN; busy++;
     try {
-      if (c && c.knock && G.scripts[c.knock]) { const i = await choose(fmt(c.prompt || "It's locked."), ["Knock", "Leave"]); if (i === 0) await runScriptId(c.knock); }
+      // when the sign on the door doesn't already say its hours, say when it opens next ("Opens tomorrow at 6 AM.")
+      const opens = (msg) => { if (/\d/.test(msg) || !LIFE() || !LIFE().reopen) return msg; let r = null; try { r = LIFE().reopen(c, S, X, MID); } catch (e) {} return r ? `${msg} Opens ${r.text}.` : msg; };
+      if (c && c.knock && G.scripts[c.knock]) { const i = await choose(opens(fmt(c.prompt || "It's locked.")), ["Knock", "Leave"]); if (i === 0) await runScriptId(c.knock); }
       else if (c && c.script && G.scripts[c.script]) await runScriptId(c.script);
-      else { AU.sfx("back"); await say(null, fmt((c && c.say) || "It's locked.")); }
+      else { AU.sfx("back"); await say(null, opens(fmt((c && c.say) || "It's locked."))); }
+      // the first closed door of the game: what the real clock does and doesn't decide (once, ever)
+      if (!S.flags.__tip_clock) { S.flags.__tip_clock = true; showBanner("Arden keeps real hours: shops close and people go home. The main story never waits on the clock; only side errands do. The Journal says when to come back.", 300, "TIP"); }
     } finally { unbusy(g0); }
   }
   async function inn(price) {
@@ -1104,7 +1124,7 @@
     let sel = 0;
     for (;;) {
       const anyDisc = S.party.some((m) => ms(m.id).discs.length), anyGear = Object.keys(S.inv).some((k) => G.items[k] && ["weapon", "armor", "charm"].includes(G.items[k].kind)) || Object.values(S.mem || {}).some((x) => Object.values(x.equip || {}).some(Boolean));
-      const entries = [["Items", itemsMenu], anyGear && ["Equip", equipMenu], ["Skills", skillsMenu], anyDisc && ["Discipline", disciplineMenu], ["Journal", journal], ["Ledger", ledger], Object.keys(S.bestiary).length && ["Noise", noiseIndex], ["Status", statusMenu], ["Save", savePrompt], ["Settings", settingsMenu], ["Quit", quitMenu], ["Close", null]].filter(Boolean);
+      const entries = [["Items", itemsMenu], anyGear && ["Equip", equipMenu], ["Skills", skillsMenu], anyDisc && ["Discipline", disciplineMenu], ["Journal", journal], ["History", historyView], ["Ledger", ledger], Object.keys(S.bestiary).length && ["Noise", noiseIndex], ["Status", statusMenu], ["Save", savePrompt], ["Settings", settingsMenu], ["Quit", quitMenu], ["Close", null]].filter(Boolean);
       // plugin entries (hook "menu" returns {label, run, right, disabled, close, after}); Talk comes from life.js
       for (const e of collect("menu")) { const at = e.after ? entries.findIndex((x) => x[0] === e.after) + 1 : entries.length - 4; entries.splice(Math.max(0, at), 0, [e.label, e.run, e]); }
       const i = await list({ x: 4, y: 8, w: 100, start: Math.min(sel, entries.length - 1), items: entries.map((e) => ({ label: e[0], disabled: !!(e[2] && e[2].disabled), color: e[2] && e[2].right ? "#ffe8a0" : undefined })) });
@@ -1238,7 +1258,12 @@
     return [k, v, k === "house" ? (GF.strSeed ? GF.strSeed(id) % 97 : 0) : 0];
   }
   // hit effects: slash (physical), spark (fact/logic/evidence), glow (faith/warmth), frost (cold), heal (rising), pulse (status)
-  function fx(target, type, color) { if (!BV) return; const cx = target.sx + (target.sw || 16) / 2, cy = target.sy + (target.sh || 16) / 2; BV.fx.push({ x: cx, y: cy, t: 0, type, color: color || "#fff" }); }
+  function fx(target, type, color) {
+    if (!BV) return; const cx = target.sx + (target.sw || 16) / 2, cy = target.sy + (target.sh || 16) / 2; BV.fx.push({ x: cx, y: cy, t: 0, type, color: color || "#fff" });
+    // Modern: a burst of sparks that fly, fall and fade (drawn in the world pass, so they bloom)
+    if (MODERN() && (type === "slash" || type === "spark" || type === "frost")) { const n = type === "spark" ? 18 : 12, col = type === "frost" ? "#dff" : color || "#fff";
+      for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = 0.8 + Math.random() * 2.2; (BV.parts = BV.parts || []).push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1, t: 0, life: 18 + Math.random() * 14, c: Math.random() < 0.35 ? "#fff" : col }); } }
+  }
   function drawFx() {
     for (const f of BV.fx) {
       f.t++; const k = f.t / 22;
@@ -1252,6 +1277,7 @@
       g.globalAlpha = 1;
     }
     BV.fx = BV.fx.filter((f) => f.t < 22);
+    if (BV.parts) { for (const q of BV.parts) { q.t++; q.x += q.vx; q.y += q.vy; q.vy += 0.12; q.vx *= 0.97; g.globalAlpha = Math.max(0, 1 - q.t / q.life); P(q.x, q.y, q.t < 6 ? 2 : 1, q.t < 6 ? 2 : 1, q.c); } g.globalAlpha = 1; BV.parts = BV.parts.filter((q) => q.t < q.life); }
   }
   const KIND_FX = { fact: ["spark", "#ffe880"], logic: ["spark", "#9cf"], evidence: ["spark", "#fca"], faith: ["glow", "rgba(255,230,160,0.6)"], warmth: ["glow", "rgba(255,170,120,0.6)"], cold: ["frost", "#dff"] };
   // short kind names for skill lists and target info, in the kind's hit colour
@@ -1399,12 +1425,15 @@
       // Guard goes first; a gathered move lands last, so everyone gets a turn to brace or to stop it
       acts.forEach((a) => (a.init = bStat(a.u, "spd") * rnd(0.75, 1.25) + (a.type === "guard" ? 100 : 0) - (a.landed ? 100 : 0)));
       acts.sort((a, b) => b.init - a.init);
+      BV.order = acts; BV.oi = 0; // the turn-order bar (Modern) shows who's acting and who's next
       for (const a of acts) {
+        BV.oi = acts.indexOf(a);
         if (a.u.hp <= 0) continue;
         await doAction(a, foes);
         if (foes.every((f) => f.hp <= 0)) { result = "win"; break; }
         if (living().length === 0) { result = "lose"; break; }
       }
+      BV.order = null;
       for (const u of [...S.party, ...foes]) for (const k in u.buffs) if (--u.buffs[k].t <= 0) delete u.buffs[k];
       if (!result) for (const u of [...S.party, ...foes]) {
         if (u.hp > 0 && u.status && u.status.static) { const dmg = Math.max(1, Math.round(bMax(u) * 0.08)); u.hp = Math.max(0, u.hp - dmg); popup(u, dmg, "#9cf"); await bw(10); if (u.hp <= 0) { if (u.isFoe) foeDown(u); bmsg(`${bName(u)} shorts out.`); await bwait(25); } else if (u.isFoe) await checkPhase(u); }
@@ -1592,6 +1621,23 @@
     u.fwd = 0; bmsg("");
     await flushTips();
   }
+  // Modern: who's acting now and who's next this round, as chips over the right of the field (party faces, foe sprites)
+  function turnBar() {
+    const next = BV.order.slice(BV.oi).filter((a) => a.u && a.u.hp > 0).slice(0, 6); if (!next.length) return;
+    const c = gUI, sz = 16, gap = 4, x0 = W - 8 - next.length * (sz + gap) + gap, y0 = 120;
+    c.save(); c.imageSmoothingEnabled = false;
+    next.forEach((a, i) => {
+      const x = x0 + i * (sz + gap), now = i === 0, foe = !!a.u.isFoe || BV.foes.includes(a.u), s = now ? 1.25 : 1, w = sz * s, xx = x - (w - sz) / 2, yy = y0 - (w - sz);
+      rrect(c, xx - 1, yy - 1, w + 2, w + 2, 4); c.fillStyle = foe ? "rgba(70,16,28,0.88)" : "rgba(16,24,60,0.88)"; c.fill();
+      c.lineWidth = now ? 1.1 : 0.6; c.strokeStyle = now ? "#e8b53a" : foe ? "rgba(255,140,150,0.5)" : "rgba(190,200,255,0.45)"; c.stroke();
+      c.save(); rrect(c, xx, yy, w, w, 3); c.clip();
+      if (foe) { const ec = GF.enemyCanvas(a.u.id, a.u.colors, a.u.size || 1), k = Math.min(w / ec.width, w / ec.height) * 0.95; c.drawImage(ec, xx + (w - ec.width * k) / 2, yy + (w - ec.height * k) / 2, ec.width * k, ec.height * k); }
+      else if (GF.portrait) c.drawImage(GF.portrait(G.looks[G.party[a.u.id].look]), xx - w * 0.12, yy - w * 0.02, w * 1.24, w * 1.24);
+      c.restore();
+    });
+    text("TURN", x0 - 4, y0 + 4, "#8a94b8", true, 8, "right");
+    c.restore();
+  }
   function drawBattle() {
     const wp = worldBegin();
     P(0, 150, W, H - 150, "#000");
@@ -1635,6 +1681,7 @@
     });
     drawFx();
     worldEnd(wp, { battle: true, tod: "day", outdoor: true, t: frame, tilt: 0 });
+    if (MODERN() && BV.order) turnBar();
     // pops
     for (const p of BV.pops) { p.t--; if (MODERN()) { const k = p.t > 34 ? 1 + (p.t - 34) * 0.08 : 1; text(p.txt, p.x, p.y - (40 - p.t) / 2 - 3, p.color, true, Math.round(12 * k), "center"); } else text(p.txt, p.x, p.y - (40 - p.t) / 2, p.color, true, 8, "center"); }
     BV.pops = BV.pops.filter((p) => p.t > 0);
@@ -2007,12 +2054,32 @@
     const heard = S.leads || {};
     return Object.keys(heard).filter((id) => { const d = (G.leads || {})[id]; return d && !(d.quest && S.quests[d.quest]) && (!d.cond || cond(d.cond)); }).sort((a, b) => heard[b] - heard[a]);
   }
+  // History: re-read what was just said (newest at the bottom; up/down scroll, hold to scroll fast)
+  async function historyView() {
+    const rows = [];
+    for (const e of SAID) { if (e.who) rows.push([e.who, "#ffd76a"]); for (const l of wrap(e.text, CH()).flat()) rows.push([l, e.who ? "#fff" : "#cde"]); rows.push(["", null]); }
+    if (!rows.length) rows.push(["Nothing has been said yet.", "#cde"]);
+    const per = Math.floor((H - 40) / 11), most = Math.max(0, rows.length - per); let top = most, hold = 0;
+    await new Promise((res) => push({
+      update() {
+        const d = held.up ? -1 : held.down ? 1 : 0; if (!d) hold = 0;
+        if (hit("up") || hit("down") || (d && ++hold > 14 && hold % 3 === 0)) { const nt = Math.max(0, Math.min(most, top + d)); if (nt !== top) { top = nt; AU.sfx("cursor"); } }
+        if (hit("a") || hit("b")) { pop(this); res(); }
+      },
+      draw() {
+        box(8, 8, W - 16, H - 16); text("History", 16, 14, "#ffd76a"); text(`${Math.min(rows.length, top + per)}/${rows.length}`, W - 16, 14, "#8a94b8", false, 8, "right");
+        rows.slice(top, top + per).forEach(([s, c], i) => { if (s) text(s, 16, 30 + i * 11, c); });
+        if (top < most) cursorDown(W - 20, H - 18); // more below (the count up top says how far back you are)
+      },
+    }));
+  }
   async function journal() {
     const qids = Object.keys(S.quests).sort((a, b) => (S.quests[a].state === "active" ? 0 : 1) - (S.quests[b].state === "active" ? 0 : 1));
     const lids = openLeads();
-    if (!qids.length && !lids.length) { await say(null, (S.objective ? "Right now: " + S.objective + "\n" : "") + "No side quests yet. People in town might need a hand."); return; }
-    let page = qids.length ? 0 : 1; const keep = [0, 0];
+    // pages: 0 quests, 1 leads, 2 the story so far (left/right turn them)
+    let page = qids.length ? 0 : lids.length ? 1 : 2; const keep = [0, 0];
     for (;;) {
+      if (page === 2) { const r = await storySoFar(qids.length, lids.length); if (r === -2) { page = 1; continue; } if (r === -3) { page = 0; continue; } return; }
       const ids = page === 0 ? qids : lids;
       let cur = keep[page];
       const view = push({ update() {}, draw() {
@@ -2035,12 +2102,35 @@
       const tabs = (k) => { // header tabs, top right: the page you're on in yellow
         const a = `Quests ${qids.length}`, b = `Leads ${lids.length}`, x1 = W - 16 - (a.length + b.length + 6) * 8;
         text("<", x1 - 4, 15, "#8a90a8"); text(a, x1 + 8, 15, page === 0 ? "#ffd76a" : "#8a90a8"); text(b, x1 + (a.length + 3) * 8, 15, page === 1 ? "#ffd76a" : "#8a90a8"); text(">", W - 20, 15, "#8a90a8");
+        text("Story >", 16, H - 14, "#8a90a8", false);
       };
       const r = await list({ x: 8, y: 8, w: W - 16, rows: 7, title: "Journal", items: items.length ? items : [{ label: "(nothing yet)", disabled: true }], pages: true, start: Math.min(cur, Math.max(0, items.length - 1)), onMove: (i) => (cur = keep[page] = i), draw2: tabs });
       pop(view);
-      if (r === -2 || r === -3) { page = 1 - page; continue; }
+      if (r === -2) { page = page === 0 ? 2 : 0; continue; } if (r === -3) { page = page === 0 ? 1 : 2; continue; }
       if (r < 0) return;
     }
+  }
+  // Journal page 3: the story so far, for coming back after a week away (or after skimming): the act and story day, the
+  // last things you did (past objectives, oldest first) and what you're doing now. Left/right go back to the other pages.
+  async function storySoFar(nq, nl) {
+    const past = (S.story || []).slice(-7), ACTN = ["", "I", "II", "III", "IV", "V", "VI", "VII"];
+    const rows = [[`Act ${ACTN[S.act] || S.act}, story day ${S.day}`, "#ffd76a"], ["", null]];
+    if (past.length) { rows.push(["So far:", "#9cf"]); for (const e of past) { const ls = wrap(e.t, CH() - 2).flat(); ls.forEach((l, i) => rows.push([(i ? "  " : "- ") + l, "#b8c0d8"])); } rows.push(["", null]); }
+    if (S.objective) { rows.push(["Now:", "#9cf"]); for (const l of wrap(S.objective, CH()).flat()) rows.push([l, "#fff"]); }
+    if (!past.length && !S.objective) rows.push(["Nothing yet. The story starts at home.", "#cde"]);
+    const per = Math.floor((H - 44) / 11), most = Math.max(0, rows.length - per); let top = most;
+    return await new Promise((res) => push({
+      update() {
+        if (hit("up")) top = Math.max(0, top - 1); if (hit("down")) top = Math.min(most, top + 1);
+        if (hit("left") && (nq || nl)) { pop(this); res(-2); } else if (hit("right") && (nq || nl)) { pop(this); res(-3); } else if (hit("a") || hit("b")) { pop(this); res(-1); }
+      },
+      draw() {
+        box(8, 8, W - 16, H - 16); text("Journal", 16, 15, "#ffd76a");
+        if (nq || nl) text("< Story so far >", W - 16, 15, "#ffd76a", true, 8, "right"); else text("Story so far", W - 16, 15, "#ffd76a", true, 8, "right");
+        rows.slice(top, top + per).forEach(([s, c], i) => { if (s) text(s, 16, 32 + i * 11, c); });
+        if (top < most) cursorDown(W - 20, H - 18);
+      },
+    }));
   }
   // ---- Noise Index (bestiary)
   async function noiseIndex() {

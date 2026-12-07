@@ -1513,7 +1513,7 @@
       IF("act==1", [
         IF("!a1_residual", [...N("The Lantern's research terminal: a beige PC bolted to the wall in the back corner, because the college library closes at nine. Nothing to search yet.")], [
           IF("!read_pdf", [
-            ...N("You search the timestamp. Forum posts. GNSS outage threads. A clock-bug thread from 2019. Somebody insisting it's the Rapture, in capitals.",
+            ...N("You search the timestamp. Forum posts. GNSS outage threads. A clock-bug thread from 2019. Somebody insisting it's the end of the world, in capitals.",
               "Then a conference PDF. Harrow Ridge Observatory, a timing appendix: an unexplained synchronization event at 03:17:12 UTC.",
               "Different equipment. Different manufacturer. Same timestamp.",
               "The appendix attributes it to corrupted reference data. Reasonable."),
@@ -1524,8 +1524,8 @@
         ]),
       ], [
         IF("act<5", [IF("has:meridian_name", [...N("The terminal. Somebody has left a forum open: 'MRDN-7 = MARDUK?? ancient code???' Forty-one replies. You close it, gently, like a door on a sleeping child.")],
-          [...N("The terminal. Somebody has left a forum open: 'PLATE CAMERAS = MARK OF THE BEAST??' Forty-one replies. You close it, gently, like a door on a sleeping child.")])], [
-          IF("act==5", [...N("You search your own name. Agent. Lunatic. Prophet. Paid actor. Grifter. Hero. A man in Texas has made a forty-minute video about your shoes.")],
+          [...N("The terminal. Somebody has left a forum open: 'PLATE CAMERAS CAN READ YOUR FACE??' Forty-one replies. You close it, gently, like a door on a sleeping child.")])], [
+          IF("act==5", [...N("You search your own name. Agent. Lunatic. Prophet. Paid actor. Grifter. Hero. A man three states away has made a forty-minute video about your shoes.")],
             [...N("The terminal. You don't need more information. You need less, and better.")]),
         ]),
       ]),

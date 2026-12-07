@@ -748,7 +748,7 @@
   sc({
     dw_cat: [...N("A gray cat with a white chin. The tag on the collar says KICKER.", "Kicker looks at you the way an editor looks at a lede that's two paragraphs too long.")],
     dw_cat_zzz: [...N("Kicker, asleep on last Sunday's paper with one paw over his face. He's on the sports section. He doesn't care about sports.")],
-    dw_g_chairs: [...N("Every chair has a stack of newspapers on it: the Post, two weeklies, a trade paper about concrete, and the Valley Ledger, folded to the editorial page. To sit down, you'd have to choose which news to sit on.")],
+    dw_g_chairs: [...N("Every chair has a stack of newspapers on it: the city daily, two weeklies, a trade paper about concrete, and the Valley Ledger, folded to the editorial page. To sit down, you'd have to choose which news to sit on.")],
     dw_g_cork: [...N("A corkboard by the fridge, papered over and over with front pages. Each one is somebody's first byline, circled in red, with a date in Grace's hand.", "Grace's own isn't up there.")],
     dw_g_window: [IF("night", [...N("Outside, porch lights on the rowhouses across the street, and a magnolia.")],
       [...N("Outside, brick rowhouses and a magnolia. A man walks a dog that's walking him.")])],

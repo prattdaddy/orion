@@ -20,12 +20,12 @@
       c += (texture2D(s, v + d * 1.3846154) + texture2D(s, v - d * 1.3846154)) * 0.3162162;
       c += (texture2D(s, v + d * 3.2307692) + texture2D(s, v - d * 3.2307692)) * 0.0702703; gl_FragColor = c; }`;
   const FINAL = `precision mediump float; varying vec2 v;
-    uniform sampler2D w, bl, dp, mk, ms; uniform vec2 res; uniform float t; uniform vec2 shv; uniform float shk; uniform float dbg;
+    uniform sampler2D w, bl, dp, mk, ms; uniform vec2 res, sub, wsz; uniform float t; uniform vec2 shv; uniform float shk; uniform float dbg;
     uniform float bloomK, tilt, vig, sat, con, wet, rays, grain, fog, skyK;
     uniform vec3 gain, lift; uniform vec2 sun;
     float h(vec2 q){ return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }
     void main(){
-      vec2 uv = v;
+      vec2 uv = v + vec2(sub.x / wsz.x, -sub.y / wsz.y); // the camera's fraction of a pixel: smooth scrolling
       vec3 c = texture2D(w, uv).rgb;
       // sun shadows: buildings, trees and lamps (the mask) cast a soft shadow away from the real sun
       if (shk > 0.0) { float m = texture2D(ms, uv - shv).r, self = texture2D(mk, uv).r; c *= 1.0 - shk * m * (1.0 - self); }
@@ -151,7 +151,7 @@
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(f.u("w"), 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fb[0].t); gl.uniform1i(f.u("bl"), 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, fb[2].t); gl.uniform1i(f.u("dp"), 2);
-    gl.uniform2f(f.u("res"), cv.width, cv.height); gl.uniform1f(f.u("t"), (p.t || 0) % 1000);
+    gl.uniform2f(f.u("res"), cv.width, cv.height); gl.uniform2f(f.u("sub"), p.sub ? p.sub[0] : 0, p.sub ? p.sub[1] : 0); gl.uniform2f(f.u("wsz"), Wg, Hg); gl.uniform1f(f.u("t"), (p.t || 0) % 1000);
     gl.uniform1f(f.u("bloomK"), L.bloom); gl.uniform1f(f.u("tilt"), tilt); gl.uniform1f(f.u("vig"), L.vig);
     gl.uniform1f(f.u("sat"), sat); gl.uniform1f(f.u("con"), con); gl.uniform1f(f.u("wet"), wet); gl.uniform1f(f.u("fog"), fog);
     gl.uniform1f(f.u("skyK"), p.outdoor ? 1.0 : 0.0); gl.uniform1f(f.u("rays"), rays); gl.uniform1f(f.u("grain"), 0.012);

@@ -361,6 +361,20 @@
     return { present, asleep };
   };
   // doors: warp.closed / event.closed = "night,late" (slots) or a matcher + { say, script, knock }
+  // reopen(closed, S, X, mapId) -> the ms a closed door next opens (15-minute steps, up to a week ahead), or null.
+  // Looks ahead by briefly freezing the clock at each step; the real clock (or a test pin) is put back after.
+  L.reopen = function (c, S, X, mapId) {
+    if (!L.closedNow(c, S, X, mapId)) return null;
+    const keep = PIN, t0 = L.now(), step = 15 * 60000, now = L.clock(mapId); let at = null;
+    try { for (let k = 1; k <= 7 * 24 * 4; k++) { PIN = { ms: Math.ceil(t0 / step) * step + k * step }; if (!L.closedNow(c, S, X, mapId)) { at = { ms: PIN.ms, clock: L.clock(mapId) }; break; } } }
+    finally { PIN = keep; L.flush(); }
+    if (!at) return null;
+    // "at 6 AM" today or tonight, "tomorrow at 9 AM", else "Tuesday at 9 AM"
+    const c2 = at.clock, h12 = ((c2.h + 11) % 12) + 1, hm = h12 + (c2.mi ? ":" + String(c2.mi).padStart(2, "0") : "") + (c2.h < 12 ? " AM" : " PM");
+    const days = Math.round((Date.UTC(c2.y, c2.mo, c2.d) - Date.UTC(now.y, now.mo, now.d)) / 86400000);
+    at.text = (days === 0 ? "" : days === 1 ? "tomorrow " : ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][c2.dow] + " ") + "at " + hm;
+    return at;
+  };
   L.closedNow = function (c, S, X, mapId) {
     if (!c) return false;
     const e = typeof c === "string" ? { when: c } : c;

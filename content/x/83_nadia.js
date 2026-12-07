@@ -221,7 +221,7 @@
       IF("party:elise|party:cal", [...N("The others went back to the hotel. Grace owns four chairs, and every one of them has newspapers on it.")],
         [...N("Grace owns four chairs, and every one of them has newspapers on it.")]),
       say("Grace", "Sit anywhere that isn't news."),
-      ...N("She moves the Post off one chair for Nadia and the Ledger off her own. The last one has a trade paper about concrete."),
+      ...N("She moves the city daily off one chair for Nadia and the Ledger off her own. The last one has a trade paper about concrete."),
       ["pose", "nr_grace_a", "sit", { at: [4, 5], face: "right", persist: true }], ["pose", "nr_nadia_a", "sit", { at: [8, 5], face: "left", persist: true }],
       say("Grace", "Sit on the concrete. Nobody's reading it."),
       set("nr_l_sit"), ["bars", false],
