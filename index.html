@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>ORION</title>
+<!-- played from a link: "Add to Home Screen" opens it full screen like an app, with the ORION icon -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="assets/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ORION">
+<meta name="theme-color" content="#000000">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  @font-face { font-family: "Press Start 2P"; src: url("assets/PressStart2P.woff2") format("woff2"); font-display: block; }
+  @font-face { font-family: "Inter"; font-weight: 600; src: url("assets/fonts/Inter-SemiBold.ttf") format("truetype"); font-display: block; }
+  @font-face { font-family: "Montserrat"; font-weight: 800; src: url("assets/fonts/Montserrat-ExtraBold.ttf") format("truetype"); font-display: block; }
+  :root { --bg: #000; --pad: #1a1d2a; --btn: #2c3146; --ink: #c8ccd8; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: "Press Start 2P", monospace; color: var(--ink); }
+  #screen { image-rendering: pixelated; image-rendering: crisp-edges; display: block; background: #000; position: relative; z-index: 1; }
+  #post { position: fixed; z-index: 0; pointer-events: none; display: block; }
+  #help { position: fixed; bottom: 6px; left: 0; right: 0; text-align: center; font-size: 8px; color: #3a3f55; }
+  #pad { display: none; width: 100%; max-width: 520px; height: 160px; position: relative; }
+  body.touch #pad { display: block; }
+  body.touch #help { display: none; }
+  .b { position: absolute; background: var(--btn); border-radius: 10px; color: var(--ink); font-size: 12px; display: flex; align-items: center; justify-content: center; }
+  .b.on { background: #4a5278; }
+  .d { width: 50px; height: 50px; }
+  [data-k=up] { left: 66px; top: 6px; } [data-k=down] { left: 66px; top: 104px; } [data-k=left] { left: 16px; top: 55px; } [data-k=right] { left: 116px; top: 55px; }
+  [data-k=a] { right: 22px; top: 30px; width: 66px; height: 66px; border-radius: 50%; background: #7a2a3a; }
+  [data-k=b] { right: 100px; top: 70px; width: 56px; height: 56px; border-radius: 50%; background: #3a3f55; }
+</style>
+</head>
+<body>
+<canvas id="screen"></canvas>
+<div id="pad">
+  <div class="b d" data-k="up">▲</div><div class="b d" data-k="down">▼</div><div class="b d" data-k="left">◀</div><div class="b d" data-k="right">▶</div>
+  <div class="b" data-k="a">A</div><div class="b" data-k="b">B</div>
+</div>
+<div id="help">Arrows/WASD move · Z/Enter talk, confirm · X/Esc menu, back · Shift run · gamepad works</div>
+<script src="content/core.js"></script>
+<script src="content/world.js"></script>
+<script src="content/arden.js"></script>
+<script src="content/abroad.js"></script>
+<script src="content/x/manifest.js"></script>
+<script src="engine/gfx.js"></script>
+<script src="engine/post.js"></script>
+<script src="engine/audio.js"></script>
+<script src="engine/amb.js"></script>
+<script src="engine/engine.js"></script>
+<!-- v3 engine files load after engine.js (it boots on DOMContentLoaded): life first, then weather/fx/amb/stage -->
+<script src="engine/life.js"></script>
+<script src="engine/sky.js"></script>
+<script src="engine/weather.js"></script>
+<script src="engine/soundscape.js"></script>
+<script src="engine/stage.js"></script>
+<script src="engine/touch.js"></script>
+</body>
+</html>
