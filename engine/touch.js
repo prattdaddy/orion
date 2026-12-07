@@ -90,4 +90,39 @@
   // turning the phone mid-press must not leave a key held
   window.addEventListener("resize", () => { if (stickId !== null) { stickId = null; setDir(null); setRun(false); } rest(); });
   rest();
+  // ---- played from a link in a phone browser (not the app, not from the home screen)
+  const standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches);
+  const inBrowser = !host && !standalone;
+  // Safari zooms on a quick double tap (mashing A), on a pinch, and now and then after a rotation: block the first two,
+  // and if the page still ends up zoomed, rewrite the viewport so it snaps back to 1
+  for (const t of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
+  document.addEventListener("dblclick", (e) => e.preventDefault(), { passive: false });
+  let lastEnd = 0;
+  document.addEventListener("touchend", (e) => { const n = Date.now(); if (n - lastEnd < 350 && e.cancelable) e.preventDefault(); lastEnd = n; }, { passive: false });
+  const vp = document.querySelector('meta[name="viewport"]'), VP = vp ? vp.content : "";
+  const unzoom = () => { if (!vp) return; vp.content = VP + ", minimum-scale=1"; setTimeout(() => { vp.content = VP; window.scrollTo(0, 0); }, 60); };
+  if (window.visualViewport) visualViewport.addEventListener("resize", () => { if (visualViewport.scale > 1.01) unzoom(); });
+  window.addEventListener("orientationchange", () => setTimeout(unzoom, 350));
+  // Android (and iPad): real full screen on the first touch while held sideways; the address bar goes away
+  const de = document.documentElement;
+  if (inBrowser && de.requestFullscreen) {
+    window.addEventListener("pointerdown", () => {
+      if (!document.fullscreenElement && window.innerWidth > window.innerHeight) de.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
+    }, true);
+  }
+  // iPhone Safari can't hide its own bar; the home-screen icon can. Say so once, then get out of the way.
+  const iphone = /iPhone|iPod/.test(navigator.userAgent);
+  let tipped = false; try { tipped = sessionStorage.getItem("orion_fs_tip") === "1"; } catch (e) {}
+  function fsTip() {
+    if (!inBrowser || !iphone || tipped || window.innerWidth <= window.innerHeight) return;
+    tipped = true; try { sessionStorage.setItem("orion_fs_tip", "1"); } catch (e) {}
+    const t = document.createElement("div");
+    t.textContent = "For full screen: tap Share, then Add to Home Screen, and play from the ORION icon.";
+    t.style.cssText = "position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);z-index:9;max-width:80%;" +
+      "padding:8px 14px;border-radius:12px;background:rgba(14,18,40,.92);color:#eef1ff;font:600 13px Inter,system-ui,sans-serif;" +
+      "box-shadow:0 4px 18px rgba(0,0,0,.5);border:1px solid rgba(190,200,255,.25);text-align:center;transition:opacity .5s";
+    const bye = () => { t.style.opacity = "0"; setTimeout(() => t.remove(), 600); };
+    t.addEventListener("pointerdown", bye); setTimeout(bye, 9000); document.body.appendChild(t);
+  }
+  window.addEventListener("resize", fsTip); setTimeout(fsTip, 1500);
 })();
