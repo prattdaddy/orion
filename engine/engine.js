@@ -423,6 +423,8 @@
   let busy = 0, stepsSinceFight = 0, enterBanner = 0;
   const tileAt = (x, y) => (M.tiles[y] || "")[x];
   const solidAt = (x, y) => { const c = tileAt(x, y); return c == null || !G.tiles[c] || G.tiles[c][1] === 1; };
+  // a drawn door that goes nowhere right now (no live way through, no event on it): you can't walk into it, and A says it's locked
+  const deadDoor = (x, y) => tileAt(x, y) === "D" && !(M.warps || []).some((w) => w.x === x && w.y === y && cond(w.cond)) && !(M.events || []).some((e) => e.x === x && e.y === y && cond(e.cond));
   // gateOff: outside the npc's hours (npc.when/hour/wd, latched by life.js while off-screen); _vis: a schedule body that
   // steps aside while the story's own npc for that person is shown
   // Settings > Hours: Relaxed runs these checks at 1 PM today (life.js gate); Real runs them on the real clock
@@ -698,7 +700,7 @@
             const carBlocked = S.driving && CAR_BLOCK.includes(tileAt(nx, ny) || "");
             // an escort (S.escort) never blocks the way: walk into her and she steps round behind you
             const esc = escortNpc(), inWay = npcAt(nx, ny), swap = !!esc && inWay === esc;
-            if (!carBlocked && !solidAt(nx, ny) && (!inWay || swap) && !npcs.some((n) => n !== esc && n.moving && n.tx === nx && n.ty === ny)) { const ox = S.x, oy = S.y; followStep(S.x, S.y, S.dir); escortStep(ox, oy, swap); player.moving = true; player.walking = true; player.tx = nx; player.ty = ny; }
+            if (!carBlocked && !solidAt(nx, ny) && !deadDoor(nx, ny) && (!inWay || swap) && !npcs.some((n) => n !== esc && n.moving && n.tx === nx && n.ty === ny)) { const ox = S.x, oy = S.y; followStep(S.x, S.y, S.dir); escortStep(ox, oy, swap); player.moving = true; player.walking = true; player.tx = nx; player.ty = ny; }
             else { player.walking = false; if (frame % 16 === 0) player.frame++; }
           }
         }
@@ -777,11 +779,12 @@
       // Orion alone (Act II on, before the party grows back): about half the random fights, and only the smallest groups
       // the map has, so a solo stretch isn't a war of attrition
       const solo = S.party.length === 1 && S.act >= 2;
-      if (tiles.includes(tileAt(S.x, S.y)) && stepsSinceFight > (solo ? 10 : 5) && Math.random() < (enc.rate || 0.06) * (solo ? 0.55 : 1) && !NOFIGHT) {
+      // a breather after every fight, then the map's rate (a bit under it): about one fight per 30 steps on a 0.07 map
+      if (tiles.includes(tileAt(S.x, S.y)) && stepsSinceFight > (solo ? 14 : 9) && Math.random() < (enc.rate || 0.06) * (solo ? 0.5 : 0.8) && !NOFIGHT) {
         stepsSinceFight = 0; const g = GEN; busy++;
         let pool = enc.troops;
         if (solo) { const size = (t) => (G.troops[t] ? troopList(G.troops[t]).length : 9), least = Math.min(...pool.map(size)); pool = pool.filter((t) => size(t) === least); }
-        try { await battle(pick(pool), {}); } finally { unbusy(g); }
+        try { await battle(pick(pool), { random: true }); } finally { unbusy(g); }
       }
     }
   }
@@ -805,6 +808,7 @@
       || (tileAt(fx, fy) === "K" ? (M.events || []).find((e) => e.on === "act" && e.x === fx + dx && e.y === fy + dy && cond(e.cond)) : null);
     if (ev && ev.closed && LIFE() && relaxed(() => LIFE().closedNow(ev.closed, S, X, MID))) { await closedDoor(ev.closed); return; }
     if (ev) { await runScriptId(ev.script); return; }
+    if (deadDoor(fx, fy)) { AU.sfx("back"); await say(null, "It's locked."); return; }
     if (S.car && (MID === "world" || M.overworld)) { S.driving = !S.driving; AU.sfx(S.driving ? "ok" : "door"); showBanner(S.driving ? "Driving. Press A to park." : "Parked. Press A to get back in.", 90, "CAR"); }
   }
 
@@ -917,10 +921,32 @@
         sun, mask: sun && sun.alt > -2 && !S.tint ? shadowMask(ox, oy, x0, y0, cols, rows) : null });
     }
     fire("draw:over", ox, oy);
+    doorLabels(ox, oy);
     // banners
     if (enterBanner > 0 && M.name && layers.length <= 1) { const w = Math.ceil(tw(M.name)) + 16; g.globalAlpha = Math.min(1, enterBanner / 20); box((W - w) / 2, 8, w, 20); text(M.name, W / 2, 14, "#fff", true, 8, "center"); g.globalAlpha = 1; }
     else if (banner && banner.t > 0 && layers.length <= 1 && !busy) { banner.shown = (banner.shown || 0) + 1; const lines = wrap(banner.text, CH() - 1).flat().slice(0, 7); g.globalAlpha = Math.min(1, banner.t / 20); box(8, 8, W - 16, lines.length * 11 + 22); text(banner.title, 16, 13, "#ffd76a"); lines.forEach((l, i) => text(l, 16, 25 + i * 11)); g.globalAlpha = 1; }
     fire("draw:hud");
+  }
+  // a way through that isn't drawn as a door (an arch, a gap in a fence, a road off the edge of town) says where it goes
+  // when you're close: "St. Brigid's Hall", with an arrow when it leads off the edge
+  function doorLabels(ox, oy) {
+    if (!M || MID === "world" || M.overworld || busy || layers.length > 1 || S.driving) return;
+    const Wd = M.tiles[0].length, Hd = M.tiles.length, done = new Set();
+    for (const w of M.warps || []) {
+      if (done.has(w) || !cond(w.cond)) continue;
+      const n = (G.tiles[tileAt(w.x, w.y)] || [""])[0]; if (n === "door" || n === "stairs" || n === "hatch") continue;
+      // the whole opening (neighbouring warps to the same place) gets one label, at its middle
+      const grp = [w], q = [w]; done.add(w);
+      while (q.length) { const a = q.pop(); for (const b of M.warps) if (!done.has(b) && b.to === w.to && Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1) { done.add(b); grp.push(b); q.push(b); } }
+      const d = Math.min(...grp.map((v) => Math.abs(v.x - S.x) + Math.abs(v.y - S.y))); if (d > 3) continue;
+      const cx = grp.reduce((t, v) => t + v.x, 0) / grp.length, cy = grp.reduce((t, v) => t + v.y, 0) / grp.length;
+      const name = ((G.maps[w.to] || {}).name || w.to).replace(/^The /, "");
+      const arrow = cx <= 1 ? "< " : cx >= Wd - 2 ? "" : cy <= 1 ? "^ " : "", tail = cx >= Wd - 2 ? " >" : cy >= Hd - 2 ? " v" : "";
+      const label = arrow + name + tail, tw2 = tw(label) + 10;
+      let px = Math.round(cx * TS - ox + 8 - tw2 / 2), py = Math.round(cy * TS - oy - 14);
+      px = Math.max(2, Math.min(W - tw2 - 2, px)); py = Math.max(2, Math.min(H - 16, py));
+      g.globalAlpha = d <= 1 ? 1 : d === 2 ? 0.8 : 0.5; box(px, py, tw2, 13); text(label, px + tw2 / 2, py + 3, "#ffd76a", false, 8, "center"); g.globalAlpha = 1;
+    }
   }
   // one actor sprite; hook "sprite" (E4/X1 poses and gestures) may return a canvas or {canvas, dx, dy} instead of the stock frame
   function drawActor(kind, a, look, dir, fr, x, y) {
@@ -1453,7 +1479,8 @@
     if (result === "win") {
       AU.play("victory");
       for (const m of S.party) { m.status = {}; m.buffs = {}; m.guard = false; } // nothing from the fight lingers on the panel
-      const exp = Math.round(foes.reduce((s, f) => s + f.exp, 0) * 1.25), gold = foes.reduce((s, f) => s + f.gold, 0);
+      // random fights come ~40% less often than they used to (field step check), so each is worth that much more
+      const exp = Math.round(foes.reduce((s, f) => s + f.exp, 0) * 1.25 * (opts.random ? 1.6 : 1)), gold = Math.round(foes.reduce((s, f) => s + f.gold, 0) * (opts.random ? 1.4 : 1));
       const dp = foes.reduce((s, f) => s + (f.dp != null ? f.dp : Math.max(1, Math.ceil(f.exp / 6))), 0) * (opts.boss ? 2 : 1);
       for (const f of foes) S.bestiary[f.id] = (S.bestiary[f.id] || 0) + 1;
       S.gold += gold; pendingAuto = true;

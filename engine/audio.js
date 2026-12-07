@@ -306,7 +306,18 @@
   // ---- public ------------------------------------------------------------------------------------------
   A.setVolumes = function (m, s, a) { vols = [m, s, a == null ? vols[2] : a]; if (musicG) { musicG.gain.value = vols[0]; sfxG.gain.value = vols[1]; ambG.gain.value = vols[2]; } if (window.AMB && AMB.sync) AMB.sync(); };
   A.volumes = () => vols.slice();
-  A.unlock = function () { ensure(); if (ctx && ctx.state !== "running" && ctx.state !== "closed") ctx.resume(); }; // iOS leaves an "interrupted" context after a call or an app switch
+  // iOS leaves an "interrupted" context after a call or an app switch; and Safari only lets sound start inside a real
+  // tap or key press, so the first one also plays one silent sample (that is what actually opens the speaker)
+  let primed = false;
+  A.unlock = function () {
+    ensure(); if (!ctx) return;
+    if (ctx.state !== "running" && ctx.state !== "closed") ctx.resume();
+    if (!primed) { try { const b = ctx.createBuffer(1, 1, 22050), s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start(0); primed = ctx.state === "running"; } catch (e) {} }
+  };
+  // a phone's ringer switch on silent mutes web audio unless the page says it is playing media, like a game
+  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
+  // the taps that count as a user gesture for audio (touch controls send their own key events, which may not)
+  for (const t of ["touchend", "pointerup", "click", "keydown"]) window.addEventListener(t, () => A.unlock(), { capture: true, passive: true });
   A.ctx = function () { ensure(); return ctx; };
   A.ambBus = function () { ensure(); return ambG; };
   A.play = function (name, opts) {

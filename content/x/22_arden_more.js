@@ -491,7 +491,7 @@
   // MAP: ta_lantern_back (18 x 9). The Lantern's kitchen.
   // ===========================================================================
   G.maps.ta_lantern_back = {
-    name: "The Lantern, Kitchen", music: "town", entry: [8, 7],
+    name: "The Lantern Kitchen", music: "town", entry: [8, 7],
     tiles: [
       "--------------D---",
       "-Ek_oo_oo_qq_____-",
@@ -533,6 +533,11 @@
   for (const y of [10, 11, 12]) addWarp("arden", { x: 1, y, to: "ta_foundry", at: "entry" });
   for (const x of [1, 2, 3]) addWarp("arden", { x, y: 28, to: "ta_mercer_yard", at: "entry" });
   addWarp("arden", { x: 13, y: 13, to: "ta_lantern_back", x2: 14, y2: 1 });
+  // the ways off the west side of town show on the ground: Foundry Lane runs on off the edge, and a dirt driveway goes up
+  // beside the Mercer house to the back yard (and its garage)
+  { const at = (x, y, c) => { const r = G.maps.arden.tiles; r[y] = r[y].slice(0, x) + c + r[y].slice(x + 1); };
+    at(0, 11, "="); at(1, 11, "=");
+    for (let y = 28; y <= 32; y++) for (let x = 1; x <= 3; x++) at(x, y, ":"); }
   addWarp("arden", { x: 27, y: 14, to: "ta_parish", at: "entry", closed: { hour: "1-7", say: "The hall door's locked. The rectory kitchen is dark." } });
   addWarp("arden", { x: 15, y: 32, to: "ta_hale_house", at: "entry", closed: { hour: "20-7", knock: "pp_knock_hale", prompt: "Mrs. Hale's porch light is off." } });
   G.maps.arden.events.push({ x: 39, y: 18, on: "act", script: "ta_courier_door" });
