@@ -28,7 +28,7 @@
   const MFONT = (size) => (size >= 12 ? `800 ${Math.round(size * 1.05)}px Montserrat, sans-serif` : `600 ${size === 8 ? 9.5 : size * 1.15}px Inter, sans-serif`);
   const SAVE_KEY = "orion_retro_save_v1";
   const SLOT = (n) => "orion_retro_slot_" + n, AUTO_KEY = "orion_retro_auto", SET_KEY = "orion_retro_settings";
-  const SET = Object.assign({ text: 2, music: 7, sfx: 8, amb: 7, battle: 2, alwaysRun: false, night: false, follow: true, look: "modern" }, (() => { try { return JSON.parse(localStorage.getItem(SET_KEY) || "{}"); } catch (e) { return {}; } })());
+  const SET = Object.assign({ text: 2, music: 7, sfx: 8, amb: 7, battle: 2, alwaysRun: false, night: false, follow: true, look: "modern", relaxed: false }, (() => { try { return JSON.parse(localStorage.getItem(SET_KEY) || "{}"); } catch (e) { return {}; } })());
   function saveSettings() { try { localStorage.setItem(SET_KEY, JSON.stringify(SET)); } catch (e) {} if (AU.setVolumes) AU.setVolumes(SET.music / 10, SET.sfx / 10, (SET.amb == null ? 7 : SET.amb) / 10); }
   const qs = new URLSearchParams(location.search);
   const AUTO = qs.has("auto");
@@ -99,7 +99,7 @@
   const KEYMAP = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", w: "up", s: "down", a: "left", d: "right", W: "up", S: "down", A: "left", D: "right",
     z: "a", Z: "a", Enter: "a", " ": "a", x: "b", X: "b", Escape: "b", Backspace: "b", Shift: "run" };
   const pressedAt = {}; let pressSeq = 0;
-  window.addEventListener("keydown", (e) => { const k = KEYMAP[e.key]; AU.unlock(); if (!k) return; e.preventDefault(); if (!held[k]) { edge.add(k); pressedAt[k] = ++pressSeq; } held[k] = true; });
+  window.addEventListener("keydown", (e) => { if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return; const k = KEYMAP[e.key]; AU.unlock(); if (!k) return; e.preventDefault(); if (!held[k]) { edge.add(k); pressedAt[k] = ++pressSeq; } held[k] = true; });
   window.addEventListener("keyup", (e) => { const k = KEYMAP[e.key]; if (k) held[k] = false; });
   window.addEventListener("blur", () => { for (const k in held) held[k] = false; });
   const rep = { up: 0, down: 0, left: 0, right: 0 };
@@ -425,7 +425,9 @@
   const solidAt = (x, y) => { const c = tileAt(x, y); return c == null || !G.tiles[c] || G.tiles[c][1] === 1; };
   // gateOff: outside the npc's hours (npc.when/hour/wd, latched by life.js while off-screen); _vis: a schedule body that
   // steps aside while the story's own npc for that person is shown
-  function npcVisible(n) { const ov = S.npcOv[MID + ":" + n.def.id] || S.npcOv[n.def.id]; if (ov === "hide") return false; if (ov === "show") return true; if (n.gateOff) return false; if (n.def._vis && !n.def._vis()) return false; return cond(n.def.cond); }
+  // Settings > Hours: Relaxed runs these checks at 1 PM today (life.js gate); Real runs them on the real clock
+  const relaxed = (fn) => (SET.relaxed && LIFE() && LIFE().gate ? LIFE().gate(fn, MID, true) : fn());
+  function npcVisible(n) { const ov = S.npcOv[MID + ":" + n.def.id] || S.npcOv[n.def.id]; if (ov === "hide") return false; if (ov === "show") return true; if (n.gateOff) return false; return relaxed(() => !(n.def._vis && !n.def._vis()) && cond(n.def.cond)); }
   function addNpc(d) { const n = { def: d, x: d.x, y: d.y, px: d.x * TS, py: d.y * TS, dir: d.dir || "down", moving: false, wt: 60 + Math.random() * 120, frame: 0 }; npcs.push(n); return n; }
   function removeNpc(n) { const i = npcs.indexOf(n); if (i >= 0) npcs.splice(i, 1); }
   function npcTryStep(n, d) {
@@ -756,7 +758,7 @@
   }
   async function onArrive() {
     const wp = (M.warps || []).find((w) => w.x === S.x && w.y === S.y);
-    if (wp && wp.closed && LIFE() && LIFE().closedNow(wp.closed, S, X, MID) && cond(wp.cond)) { await closedDoor(wp.closed); return; }
+    if (wp && wp.closed && LIFE() && relaxed(() => LIFE().closedNow(wp.closed, S, X, MID)) && cond(wp.cond)) { await closedDoor(wp.closed); return; }
     if (wp) {
       if (cond(wp.cond)) { const g = GEN; busy++; try { S.driving = false; await warpTo(wp.to, wp.at || (wp.x2 != null ? wp.x2 : null), wp.at ? undefined : wp.y2); } finally { unbusy(g); } return; }
       if (wp.locked) { await runScriptId(wp.locked); return; }
@@ -801,7 +803,7 @@
     }
     const ev = (M.events || []).find((e) => e.on === "act" && ((e.x === fx && e.y === fy) || (e.x === S.x && e.y === S.y)) && cond(e.cond))
       || (tileAt(fx, fy) === "K" ? (M.events || []).find((e) => e.on === "act" && e.x === fx + dx && e.y === fy + dy && cond(e.cond)) : null);
-    if (ev && ev.closed && LIFE() && LIFE().closedNow(ev.closed, S, X, MID)) { await closedDoor(ev.closed); return; }
+    if (ev && ev.closed && LIFE() && relaxed(() => LIFE().closedNow(ev.closed, S, X, MID))) { await closedDoor(ev.closed); return; }
     if (ev) { await runScriptId(ev.script); return; }
     if (S.car && (MID === "world" || M.overworld)) { S.driving = !S.driving; AU.sfx(S.driving ? "ok" : "door"); showBanner(S.driving ? "Driving. Press A to park." : "Parked. Press A to get back in.", 90, "CAR"); }
   }
@@ -1025,7 +1027,7 @@
     const g0 = GEN; busy++;
     try {
       // when the sign on the door doesn't already say its hours, say when it opens next ("Opens tomorrow at 6 AM.")
-      const opens = (msg) => { if (/\d/.test(msg) || !LIFE() || !LIFE().reopen) return msg; let r = null; try { r = LIFE().reopen(c, S, X, MID); } catch (e) {} return r ? `${msg} Opens ${r.text}.` : msg; };
+      const opens = (msg) => { if (/\d/.test(msg) || !LIFE() || !LIFE().reopen) return msg; let r = null; try { r = relaxed(() => LIFE().reopen(c, S, X, MID)); } catch (e) {} return r ? `${msg} Opens ${r.text}.` : msg; };
       if (c && c.knock && G.scripts[c.knock]) { const i = await choose(opens(fmt(c.prompt || "It's locked.")), ["Knock", "Leave"]); if (i === 0) await runScriptId(c.knock); }
       else if (c && c.script && G.scripts[c.script]) await runScriptId(c.script);
       else { AU.sfx("back"); await say(null, opens(fmt((c && c.say) || "It's locked."))); }
@@ -1838,7 +1840,7 @@
       g.globalAlpha = 1;
     } });
     await wait(30);
-    if (window.WX && WX.needsConsent && WX.needsConsent()) await WX.askConsent(choose);
+    if (window.WX && WX.needsConsent && WX.needsConsent()) await WX.askConsent(choose, askText);
     let i, chosen = save;
     for (;;) {
       i = await list({ x: W - 106, y: H - 66 - (DESKTOP ? 12 : 0), w: 100, items: [{ label: "New Game" }, { label: "Continue", disabled: !save }, { label: "Load" }, { label: "Settings" }, ...(DESKTOP ? [{ label: "Quit" }] : [])], cancel: false, start: save ? 1 : 0 });
@@ -2205,22 +2207,48 @@
   async function settingsMenu() {
     for (;;) {
       const tsN = ["Slow", "Normal", "Fast", "Instant"][SET.text - 1], bsN = ["Slow", "Normal", "Fast"][SET.battle - 1];
-      const i = await list({ x: 8, y: 8, w: W - 16, title: "Settings", items: [
-        { label: "Text speed", right: tsN }, { label: "Music", right: SET.music }, { label: "Sound", right: SET.sfx }, { label: "Ambience", right: SET.amb == null ? 7 : SET.amb }, { label: "Battle speed", right: bsN },
-        { label: "Always run", right: SET.alwaysRun ? "On" : "Off" }, { label: "Party follows", right: SET.follow ? "On" : "Off" },
-        ...(window.POST && POST.ok ? [{ label: "Look", right: SET.look === "classic" ? "Classic" : "Modern" }] : []), { label: "Done" }] });
-      const look = window.POST && POST.ok;
-      if (i < 0 || i === (look ? 8 : 7)) { saveSettings(); return; }
-      if (i === 7 && look) { SET.look = SET.look === "classic" ? "modern" : "classic"; lookChanged(); }
-      if (i === 0) SET.text = SET.text % 4 + 1;
-      if (i === 1) SET.music = (SET.music + 1) % 11;
-      if (i === 2) SET.sfx = (SET.sfx + 1) % 11;
-      if (i === 3) SET.amb = ((SET.amb == null ? 7 : SET.amb) + 1) % 11;
-      if (i === 4) SET.battle = SET.battle % 3 + 1;
-      if (i === 5) SET.alwaysRun = !SET.alwaysRun;
-      if (i === 6) { SET.follow = !SET.follow; }
+      const town = window.WX && WX.townName ? WX.townName() : null;
+      // [label, value shown, what choosing it does]
+      const rows = [
+        ["Text speed", tsN, () => (SET.text = SET.text % 4 + 1)],
+        ["Music", SET.music, () => (SET.music = (SET.music + 1) % 11)],
+        ["Sound", SET.sfx, () => (SET.sfx = (SET.sfx + 1) % 11)],
+        ["Ambience", SET.amb == null ? 7 : SET.amb, () => (SET.amb = ((SET.amb == null ? 7 : SET.amb) + 1) % 11)],
+        ["Battle speed", bsN, () => (SET.battle = SET.battle % 3 + 1)],
+        ["Always run", SET.alwaysRun ? "On" : "Off", () => (SET.alwaysRun = !SET.alwaysRun)],
+        ["Party follows", SET.follow ? "On" : "Off", () => (SET.follow = !SET.follow)],
+        // Relaxed: people and shops keep weekday working hours whatever the real time (sky, weather and lines stay real)
+        ["Hours", SET.relaxed ? "Relaxed" : "Real", () => (SET.relaxed = !SET.relaxed)],
+        window.WX && WX.pickTown ? ["Weather", town ? (town.length > 14 ? town.split(",")[0].slice(0, 14) : town) : "Arden", async () => {
+          const k = await choose(town ? `Weather from ${town}.` : "Weather from Arden (the game's own).", ["Pick a town", "Use Arden's own", "Back"]);
+          if (k === 0) await WX.pickTown(choose, askText); else if (k === 1) WX.consent(false);
+        }] : null,
+        window.POST && POST.ok ? ["Look", SET.look === "classic" ? "Classic" : "Modern", () => { SET.look = SET.look === "classic" ? "modern" : "classic"; lookChanged(); }] : null,
+        ["Done", null, null],
+      ].filter(Boolean);
+      const i = await list({ x: 8, y: 8, w: W - 16, title: "Settings", items: rows.map(([label, right]) => (right == null ? { label } : { label, right })) });
+      if (i < 0 || !rows[i][2]) { saveSettings(); return; }
+      await rows[i][2]();
       saveSettings();
     }
+  }
+  // type a line (a town, a ZIP code): a real text box over the game, so phones bring up their keyboard. null = cancelled
+  function askText(prompt, placeholder) {
+    return new Promise((res) => {
+      const wrap = document.createElement("div"), card = document.createElement("div"), lab = document.createElement("div"), inp = document.createElement("input"), row = document.createElement("div");
+      wrap.style.cssText = "position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(4,6,16,.55)";
+      card.style.cssText = "width:min(420px,86vw);padding:18px;border-radius:14px;background:linear-gradient(#1e2440,#0c0e1e);border:1px solid rgba(190,200,255,.3);box-shadow:0 10px 40px rgba(0,0,0,.6);font:600 15px Inter,system-ui,sans-serif;color:#eef1ff";
+      lab.textContent = prompt; lab.style.cssText = "margin-bottom:10px";
+      inp.type = "text"; inp.placeholder = placeholder || ""; inp.autocomplete = "off"; inp.setAttribute("autocapitalize", "words"); inp.enterKeyHint = "search";
+      inp.style.cssText = "width:100%;box-sizing:border-box;padding:10px 12px;border-radius:9px;border:1px solid rgba(190,200,255,.35);background:#0a0d1c;color:#fff;font:600 16px Inter,system-ui,sans-serif;outline:none";
+      row.style.cssText = "display:flex;gap:10px;justify-content:flex-end;margin-top:12px";
+      const btn = (t, gold) => { const b = document.createElement("button"); b.textContent = t; b.style.cssText = `padding:8px 16px;border-radius:9px;border:0;font:700 14px Inter,system-ui,sans-serif;cursor:pointer;${gold ? "background:#e8b53a;color:#1a1408" : "background:#2c3146;color:#c8ccd8"}`; return b; };
+      const cancel = btn("Cancel"), ok = btn("OK", true);
+      const done = (v) => { wrap.remove(); for (const k in held) held[k] = false; edge.clear(); res(v); };
+      ok.onclick = () => done(inp.value.trim() || null); cancel.onclick = () => done(null);
+      inp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") done(inp.value.trim() || null); else if (e.key === "Escape") done(null); });
+      row.append(cancel, ok); card.append(lab, inp, row); wrap.append(card); document.body.append(wrap); setTimeout(() => inp.focus(), 30);
+    });
   }
   // ---- Save slots
   function slotInfo(n) { try { const s = JSON.parse(localStorage.getItem(n === 0 ? AUTO_KEY : SLOT(n)) || "null"); return s; } catch (e) { return null; } }
@@ -2402,7 +2430,7 @@
     G, GF, AU, SET, qs, TS, H, player, cam, field, layers, emotes, DIRS,
     get W() { return W; }, get g() { return g; }, get modern() { return MODERN(); }, tw, rrect, get S() { return S; }, get M() { return M; }, get MID() { return CTXMAP || MID; }, get mapId() { return MID; },
     get npcs() { return npcs; }, get followers() { return followers; }, get frame() { return frame; }, get busy() { return busy; }, get banner() { return banner && banner.t > 0 ? banner : null; }, get AUTO() { return AUTO; }, get fadeA() { return fadeA; }, get life() { return G.life; },
-    P, text, box, wrap, CH, say, choose, list, card, wait, fade, showBanner, emote, cond, condAt, run, runCmds, runScriptId, builtin: (c) => builtin(c, [c], 0),
+    P, text, box, wrap, CH, say, choose, askText, list, card, wait, fade, showBanner, emote, cond, condAt, run, runCmds, runScriptId, builtin: (c) => builtin(c, [c], 0),
     warpTo, loadMap, tileAt, solidAt, npcAt, npcVisible, addNpc, removeNpc, tryStep: npcTryStep, push, pop, hit, held, actorPos, drawActor,
     fire, collect, filter, timeOfDay, ip, fmt, here: (id) => (G.life ? G.life.here(id, X) : false), updateCamera, lookFor,
   };

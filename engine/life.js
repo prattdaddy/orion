@@ -375,6 +375,13 @@
     at.text = (days === 0 ? "" : days === 1 ? "tomorrow " : ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][c2.dow] + " ") + "at " + hm;
     return at;
   };
+  // Settings > Hours: Relaxed. gate(fn, mapId, on): run fn (who is where, which doors are shut) with the clock at 1 PM
+  // today at that map's place; everything else (sky, weather, barks, lines) keeps the real time. Nested calls are free.
+  L.gate = function (fn, mapId, on) {
+    if (!on) return fn();
+    const keep = PIN, c = L.clock(mapId); PIN = { ms: L.now() + ((13 - c.h) * 60 - c.mi) * 60000 };
+    try { return fn(); } finally { PIN = keep; }
+  };
   L.closedNow = function (c, S, X, mapId) {
     if (!c) return false;
     const e = typeof c === "string" ? { when: c } : c;
@@ -529,7 +536,8 @@
   function bodyDef(pid, p, e, x, y) {
     return { id: pid, look: e.look || p.look || pid, talk: e.talk || p.talk, sleepTalk: e.sleepTalk || p.sleepTalk, x, y, dir: e.face || e.dir || "down", wander: false, pose: e.pose, idle: e.idle, name: p.name, _body: pid, _sched: e };
   }
-  function project(X, initial) {
+  function project(X, initial) { return L.gate(() => projectNow(X, initial), X.mapId, !!(X.SET && X.SET.relaxed)); }
+  function projectNow(X, initial) {
     const S = X.S, MID = X.mapId, m = X.M; if (!S || !m) return;
     for (const n of X.npcs) {
       if (n.def._body) continue;

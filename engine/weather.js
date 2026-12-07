@@ -9,8 +9,10 @@
 //    5. the real weather at the map's real coordinates (Open-Meteo, cached ~45 min, hourly series)
 //    6. offline or blocked (the web artifact's CSP): a deterministic climatology model by date and latitude,
 //       seeded per region, stable within an hour. Nothing here ever throws into the game.
-//  Privacy (the UE5 Reality Sync rules): one consent question, ever. On yes, one IP-region lookup (ipwho.is, then
-//  ipapi.co); only latitude/longitude rounded to 2 decimals are kept (no city, no IP). On no, Arden's reference point.
+//  Privacy: nothing is looked up about the player. One question, once: real weather from your town? On yes the player
+//  types a town or ZIP code, picks it from a short list (Open-Meteo's geocoder sees only what was typed), and only the
+//  town's name and latitude/longitude rounded to 2 decimals are kept. On no, Arden's reference point. Settings > Weather
+//  changes it any time.
 //  Requests carry nothing but the request itself: no cookies, no referrer.
 (function (root) {
   "use strict";
@@ -141,7 +143,7 @@
       return { lat: round2(lat), lon: round2(lon) };
     } catch (e) { return null; }
   };
-  WX.IP_PROVIDERS = ["https://ipwho.is/", "https://ipapi.co/json/"];
+  WX.IP_PROVIDERS = []; // none: no IP lookups (kept for the tools that list providers)
 
   // ------------------------------------------------------------------ climatology model (offline, deterministic)
   // Monthly mean temperature (°C), diurnal range, wet-hour fraction by month, mean wind, fog chance by month, cloudiness.
@@ -404,23 +406,51 @@
   // ---- consent (asked once, ever) and the player's region
   let SYNC = store.get(SYNC_KEY); // { v:1, decided, yes, lat, lon, at }
   const testRun = () => AUTO || qs.has("map") || qs.has("wx") || qs.has("hour") || qs.has("date") || qs.has("nosync");
-  WX.consentPrompt = "Sync Arden to where you are? (weather and sky)";
-  WX.consentOptions = ["No, keep Arden", "Yes, sync it"]; // the cursor starts on No: mashing through the title never consents
-  WX.needsConsent = () => !(SYNC && SYNC.decided) && !testRun();
+  WX.consentPrompt = "Use the real weather and sky from your town? (Settings can change it.)";
+  WX.consentOptions = ["No, keep Arden", "Yes, pick my town"]; // the cursor starts on No: mashing through the title never consents
+  // asked again only if an old "yes" never got a place (the old IP lookup failed)
+  WX.needsConsent = () => (!(SYNC && SYNC.decided) || (SYNC.yes && SYNC.lat == null)) && !testRun();
   WX.synced = () => !!(SYNC && SYNC.yes && SYNC.lat != null);
   // Engine: `if (window.WX && WX.needsConsent()) await WX.askConsent(choose);` once, on the title screen.
-  WX.askConsent = async function (choose) {
+  WX.askConsent = async function (choose, askText) {
     if (!WX.needsConsent() || typeof choose !== "function") return;
     const i = await choose(WX.consentPrompt, WX.consentOptions);
-    WX.consent(i === 1);
+    if (i === 1 && typeof askText === "function" && (await WX.pickTown(choose, askText))) return;
+    WX.consent(false);
   };
+  // consent(false): Arden's own weather. (A "yes" is only ever a town the player picked: WX.pickTown.)
   WX.consent = function (yes) {
-    SYNC = { v: 1, decided: true, yes: !!yes, lat: null, lon: null, at: Date.now() };
+    if (yes) return;
+    SYNC = { v: 2, decided: true, yes: false, lat: null, lon: null, place: null, at: Date.now() };
     store.set(SYNC_KEY, SYNC);
     applyHome();
-    if (yes) locate();
   };
-  G.cmd.wx_consent = async (args) => WX.consent(args[0] === "yes" || args[0] === true);
+  WX.townName = () => (SYNC && SYNC.yes && SYNC.lat != null ? SYNC.place || "your town" : null);
+  // "Chillicothe, OH" / "45601" / "Rome, Italy": search the name (or postal code), rank by the part after the comma
+  const STATES = { AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming", DC: "District of Columbia" };
+  WX.geocode = async function (q) {
+    const [name, ...more] = String(q).split(","), hint = more.join(" ").trim().toLowerCase(), full = STATES[hint.toUpperCase()] ? STATES[hint.toUpperCase()].toLowerCase() : hint;
+    const j = await getJson(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name.trim())}&count=10&language=en&format=json`, 10000);
+    const rs = ((j && j.results) || []).filter((r) => isFinite(r.latitude) && isFinite(r.longitude));
+    const score = (r) => (!full ? 0 : [r.admin1, r.country, r.country_code].some((v) => v && String(v).toLowerCase().startsWith(full)) ? 2 : 0) + (r.country_code === "US" ? 0.5 : 0);
+    return rs.sort((a, b) => score(b) - score(a)).slice(0, 4).map((r) => ({ label: [r.name, r.admin1, r.country_code === "US" ? null : r.country].filter(Boolean).join(", "), lat: round2(r.latitude), lon: round2(r.longitude) }));
+  };
+  // ask for a town, show the matches, keep the one picked; true when a town was set
+  WX.pickTown = async function (choose, askText) {
+    for (;;) {
+      const q = await askText("Your town or ZIP code", "Chillicothe, OH  or  45601");
+      if (!q || q.trim().length < 2) return false;
+      let found = []; try { found = await WX.geocode(q.trim()); } catch (e) { found = null; }
+      if (!found || !found.length) { const k = await choose(found ? `Couldn't find "${q.trim()}".` : "Can't reach the weather service right now.", ["Try again", "Keep Arden"]); if (k === 0) continue; return false; }
+      const k = await choose("Which one?", [...found.map((f) => f.label.length > 34 ? f.label.slice(0, 33) + "." : f.label), "None of these"]);
+      if (k < 0 || k >= found.length) continue;
+      const f = found[k];
+      SYNC = { v: 2, decided: true, yes: true, lat: f.lat, lon: f.lon, place: f.label, at: Date.now() };
+      store.set(SYNC_KEY, SYNC); applyHome(); fetchFor(geoOf(null), true);
+      return true;
+    }
+  };
+  G.cmd.wx_consent = async (args, X) => { if (args[0] === "yes" && X && X.choose && X.askText && (await WX.pickTown(X.choose, X.askText))) return; WX.consent(false); };
   G.cmdSpec.wx_consent = (args, E) => { if (!["yes", "no"].includes(args[0])) E(`wx_consent needs "yes" or "no"`); };
   function applyHome() {
     const l = L(); if (!l || !l.setHome || l.homeLocked) return;
@@ -434,15 +464,7 @@
     try { const r = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store", signal: ac ? ac.signal : undefined }); if (!r.ok) throw new Error("http " + r.status); return await r.json(); }
     finally { clearTimeout(to); }
   }
-  let locating = false;
-  async function locate() {
-    if (locating || NONET || !(SYNC && SYNC.yes)) return; locating = true;
-    try {
-      for (const url of WX.IP_PROVIDERS) {
-        try { const p = WX.parseIpRegion(await getJson(url, 12000)); if (p && SYNC && SYNC.yes) { SYNC.lat = p.lat; SYNC.lon = p.lon; SYNC.at = Date.now(); store.set(SYNC_KEY, SYNC); applyHome(); fetchFor(geoOf(null), true); return; } } catch (e) {}
-      }
-    } finally { locating = false; }
-  }
+  // (the old IP-region lookup is gone: the town is always one the player typed and picked)
   WX.status = () => ({ decided: !!(SYNC && SYNC.decided), synced: WX.synced(), lat: SYNC && SYNC.lat, lon: SYNC && SYNC.lon, online: !NONET, live: Array.from(LIVE.keys()), lastError: lastErr });
 
   // ---- weather fetches: per real place, cached ~45 min in memory and localStorage, retried after 10 min on failure
@@ -803,5 +825,5 @@
 
   // ---- boot: the stored answer, the home weather, and old caches
   applyHome();
-  setTimeout(() => { try { fetchFor(geoOf(null)); if (SYNC && SYNC.yes && SYNC.lat == null) locate(); } catch (e) {} }, 1500);
+  setTimeout(() => { try { fetchFor(geoOf(null)); } catch (e) {} }, 1500);
 })(typeof window !== "undefined" ? window : globalThis);
