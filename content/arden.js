@@ -692,7 +692,7 @@
   ay.deco("trench", (i, j) => (j === 1 && i > 0 ? "f" : null));
   ay.deco("tower", (i, j) => (i === 2 && j <= 1 ? "E" : null));
   for (let x = 0; x < 36; x++) { ay.set(x, 0, "f"); ay.set(x, 23, "f"); } for (let y = 0; y < 24; y++) { ay.set(0, y, "f"); ay.set(35, y, "f"); }
-  const ayExit = [18, 23]; ay.set(...ayExit, "D");
+  const ayExit = [18, 23]; ay.set(...ayExit, ":"); // a gap in the fence (the way back to the lab), not a building door
   const ayMast = ay.at("tower", 5, 2); ay.set(...ayMast, "E");
   const ayC1 = ay.at("shed", 2, 2), ayC2 = ay.at("spur", 2, 2), ayC3 = ay.at("east", 5, 4), ayC4 = ay.at("trench", 6, 3);
   for (const p of [ayC1, ayC2, ayC3, ayC4]) ay.set(...p, "E");

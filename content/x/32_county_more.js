@@ -735,7 +735,7 @@
         ...N("March 15: BEGIN FILL. October 1: BEGIN DRAWDOWN. You pull 1975, 1988, 2004 and 2019. The same two lines every year. 1988 was a drought and went to thirteen feet. The rest are eleven."),
         ...N("In the margins, the operators wrote down who came to ask."),
         ...N("1966, in pencil: Boy about ten, red bicycle, from Arden. Asked was the Army hiding something in the lake. Told him no. He said that's what I would say. -W.D."),
-        ...N("1979: Man at the ramp says the plant is selling our water. -W.D. 1994: Two ladies from church, the new interstate. -W.D. 2011: Fracking. Gave her the brochure. -M.G."),
+        ...N("1979: Man at the ramp says the plant is selling our water. -W.D. 1994: Two ladies from church, the new interstate. -W.D. 2011: The gas wells up the valley. Gave her the brochure. -M.G."),
         ...N("This year, in Marla's hand: Data center. Four this week."),
         IF("party:cal", [say("Cal", "I had a whole wall on the data center. Yarn."), W(600), say("Cal", "I'll take the yarn down.")], [
           IF("party:nadia", [say("Nadia", "Five operators in sixty-four years, and not one of them rounded a number to keep the peace. Copy the 1966 note exactly. Spelling too.")], [

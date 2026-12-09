@@ -300,12 +300,16 @@
   function ensure() {
     if (ctx) return;
     try { ctx = new (window.AudioContext || window.webkitAudioContext)(); master = ctx.createGain(); master.gain.value = 0.26; master.connect(ctx.destination);
+      meter = ctx.createAnalyser(); meter.fftSize = 1024; master.connect(meter); // A.level(): is sound actually going out (tests, ?audiodebug)
       musicG = ctx.createGain(); sfxG = ctx.createGain(); ambG = ctx.createGain(); musicG.connect(master); sfxG.connect(master); ambG.connect(master);
       musicG.gain.value = vols[0]; sfxG.gain.value = vols[1]; ambG.gain.value = vols[2]; E = makeEngine(ctx, musicG, false, null); } catch (e) { ctx = null; }
   }
   // ---- public ------------------------------------------------------------------------------------------
   A.setVolumes = function (m, s, a) { vols = [m, s, a == null ? vols[2] : a]; if (musicG) { musicG.gain.value = vols[0]; sfxG.gain.value = vols[1]; ambG.gain.value = vols[2]; } if (window.AMB && AMB.sync) AMB.sync(); };
   A.volumes = () => vols.slice();
+  let meter = null; const mbuf = new Float32Array(1024);
+  A.level = () => { if (!meter) return 0; meter.getFloatTimeDomainData(mbuf); let s = 0; for (let i = 0; i < mbuf.length; i++) s += mbuf[i] * mbuf[i]; return Math.round(Math.sqrt(s / mbuf.length) * 1e4) / 1e4; };
+  A.state = () => ({ ctx: ctx ? ctx.state : "none", track: A.current, muted: A.muted, vols: vols.slice(), level: A.level() });
   // iOS leaves an "interrupted" context after a call or an app switch; and Safari only lets sound start inside a real
   // tap or key press, so the first one also plays one silent sample (that is what actually opens the speaker)
   let primed = false;

@@ -32,7 +32,7 @@
   function saveSettings() { try { localStorage.setItem(SET_KEY, JSON.stringify(SET)); } catch (e) {} if (AU.setVolumes) AU.setVolumes(SET.music / 10, SET.sfx / 10, (SET.amb == null ? 7 : SET.amb) / 10); }
   const qs = new URLSearchParams(location.search);
   const AUTO = qs.has("auto");
-  const NOFIGHT = qs.has("nofight") && qs.get("nofight") !== "0";
+  const NOFIGHT = qs.has("nofight") && qs.get("nofight") !== "0", AUDIODBG = qs.has("audiodebug");
 
   // ------------------------------------------------------------------ sizing
   // The game is always 224 game-pixels tall. Its width follows the window (8:7 up to ultrawide), so full screen
@@ -99,7 +99,8 @@
   const KEYMAP = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", w: "up", s: "down", a: "left", d: "right", W: "up", S: "down", A: "left", D: "right",
     z: "a", Z: "a", Enter: "a", " ": "a", x: "b", X: "b", Escape: "b", Backspace: "b", Shift: "run" };
   const pressedAt = {}; let pressSeq = 0;
-  window.addEventListener("keydown", (e) => { if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return; const k = KEYMAP[e.key]; AU.unlock(); if (!k) return; e.preventDefault(); if (!held[k]) { edge.add(k); pressedAt[k] = ++pressSeq; } held[k] = true; });
+  let padLast = false; // the last input was a gamepad: hints name its buttons, not keys
+  window.addEventListener("keydown", (e) => { if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return; if (e.isTrusted) padLast = false; const k = KEYMAP[e.key]; AU.unlock(); if (!k) return; e.preventDefault(); if (!held[k]) { edge.add(k); pressedAt[k] = ++pressSeq; } held[k] = true; });
   window.addEventListener("keyup", (e) => { const k = KEYMAP[e.key]; if (k) held[k] = false; });
   window.addEventListener("blur", () => { for (const k in held) held[k] = false; });
   const rep = { up: 0, down: 0, left: 0, right: 0 };
@@ -110,7 +111,7 @@
     if (!p) return;
     const b = (i) => p.buttons[i] && p.buttons[i].pressed;
     const now = { a: b(0), b: b(1) || b(9), run: b(2), up: b(12) || p.axes[1] < -0.5, down: b(13) || p.axes[1] > 0.5, left: b(14) || p.axes[0] < -0.5, right: b(15) || p.axes[0] > 0.5 };
-    for (const k in now) { if (now[k] && !padPrev[k]) { edge.add(k); pressedAt[k] = ++pressSeq; AU.unlock(); } if (now[k] !== padPrev[k]) held[k] = now[k]; }
+    for (const k in now) { if (now[k] && !padPrev[k]) { edge.add(k); pressedAt[k] = ++pressSeq; AU.unlock(); padLast = true; } if (now[k] !== padPrev[k]) held[k] = now[k]; }
     padPrev = now;
   }
   function inputFrame() {
@@ -164,7 +165,9 @@
     const c = gUI, r = Math.min(5, h / 2, w / 2), a = c.globalAlpha;
     c.save();
     c.shadowColor = `rgba(0,0,0,${0.5 * a})`; c.shadowBlur = 6 * KS; c.shadowOffsetY = 1.5 * KS;
-    const gr = c.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, "rgba(30,36,64,0.93)"); gr.addColorStop(1, "rgba(12,14,30,0.95)");
+    // big windows (journal, history, settings) are solid, so what's behind them doesn't ghost through; small ones are glass
+    const solidK = w > W * 0.75 && h > H * 0.5 ? 1 : 0, a0 = solidK ? 0.99 : 0.93, a1 = solidK ? 0.995 : 0.95;
+    const gr = c.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, `rgba(30,36,64,${a0})`); gr.addColorStop(1, `rgba(12,14,30,${a1})`);
     rrect(c, x, y, w, h, r); c.fillStyle = gr; c.fill();
     c.shadowColor = "transparent";
     c.lineWidth = 0.7; c.strokeStyle = "rgba(190,200,255,0.30)"; rrect(c, x + 0.35, y + 0.35, w - 0.7, h - 0.7, r); c.stroke();
@@ -1863,7 +1866,7 @@
       else if (GF.wolf) g.drawImage(GF.wolf, 6, H - 46);
       text("PRATT GAMES", 50, H - 22, "#c8ccd8", true); text("© 2026", 50, H - 12, "#6a7088", false);
       // the keys, once, where a first-time player looks (full screen hides the page's help line)
-      if (W >= 300 && !document.body.classList.contains("touch")) { g.globalAlpha = Math.min(1, Math.max(0, (t - 90) / 60)); text("Z/Enter: OK   X/Esc: menu   Shift: run", W / 2, 8, "#6a7088", false, 8, "center"); }
+      if (W >= 300 && !document.body.classList.contains("touch")) { g.globalAlpha = Math.min(1, Math.max(0, (t - 90) / 60)); text(padLast || (navigator.getGamepads && [...navigator.getGamepads()].some((x) => x)) ? "A: OK   B: menu   hold X: run" : "Z/Enter: OK   X/Esc: menu   Shift: run", W / 2, 8, "#6a7088", false, 8, "center"); }
       g.globalAlpha = 1;
     } });
     await wait(30);
@@ -2428,6 +2431,7 @@
     if (MODERN() && !worldOn) POST.hide();
     if (fadeA > 0) { g.globalAlpha = fadeA; P(0, 0, W, H, fadeColor); g.globalAlpha = 1; }
     if (flashT > 0) { flashT--; if (flashT % 4 < 2) { g.globalAlpha = 0.7; P(0, 0, W, H, "#fff"); g.globalAlpha = 1; } }
+    if (AUDIODBG && AU.state) { const a = AU.state(); text(`audio ${a.ctx} ${a.track || "-"} lvl ${a.level.toFixed(3)}`, 4, H - 10, a.level > 0.002 ? "#7f7" : "#f77", true); } // ?audiodebug
     edge.clear();
   }
 

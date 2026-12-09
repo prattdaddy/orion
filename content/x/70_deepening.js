@@ -479,7 +479,7 @@
     dp_cut_network: { name: "Network Down", mp: 0, target: "enemies", type: "dmg", stat: "wit", power: 0.6, status: { id: "rattled", chance: 0.6, turns: 2 } },
     dp_cut_cooling: { name: "Cooling Suspended", mp: 0, target: "enemies", type: "dmg", stat: "wit", power: 0.6, status: { id: "static", chance: 0.6, turns: 3 } },
     dp_pending: { name: "Pending Review", mp: 0, target: "enemy", type: "debuff", buff: { atk: 0.7 }, turns: 3, desc: "Nobody has said no. Nobody has to." },
-    dp_shelter: { name: "Shelter in Place", mp: 0, target: "self", type: "buff", buff: { def: 1.5 }, turns: 3, desc: "Nothing gets in. Nothing gets out. That's the idea." },
+    dp_shelter: { name: "Building Closed", mp: 0, target: "self", type: "buff", buff: { def: 1.5 }, turns: 3, desc: "Nothing gets in. Nothing gets out. That's the idea." },
     dp_abundance: { name: "Out of an Abundance", mp: 0, target: "enemy", type: "dmg", stat: "atk", power: 1.8, desc: "Nobody has ever been fired for it." },
   });
   Object.assign(G.enemies, {
